@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Moving Town 3D Viewer v2 — Scaled Creatures, Houses & Detailed Worm</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: #060913;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .btn {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #e2e8f0;
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: 0.15s ease;
+    }
+    .btn.active {
+      background: rgba(14, 165, 233, 0.25);
+      border-color: #38bdf8;
+      color: #fff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    .bottom-hud {
+      position: fixed;
+      bottom: 14px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .info-pill {
+      align-self: flex-start;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: #cbd5e1;
+      backdrop-filter: blur(8px);
+    }
+    .bottom-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div class="top-bar">
+    <button class="btn active" data-mode="single">Sand Creature (1 House)</button>
+    <button class="btn" data-mode="worm">Giant Sand Worm</button>
+    <button class="btn" data-mode="fleet">10 Creatures (Village)</button>
+  </div>
+
+  <div class="bottom-hud">
+    <div class="info-pill" id="info-pill">Sand Creature • 2x Giant Scale • Detailed House • Drag to rotate, pinch to zoom</div>
+    <div class="bottom-actions">
+      <button class="btn active" id="toggle-abhi">Ref: Abhi (Roblox)</button>
+      <button class="btn active" id="toggle-anim">Walk / Move: ON</button>
+      <button class="btn" id="reset-cam">Reset View</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const wrap = document.getElementById('canvas-wrap');
+    const infoPill = document.getElementById('info-pill');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060913);
+    scene.fog = new THREE.FogExp2(0x060913, 0.006);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 450);
+    camera.position.set(18, 12, 22);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, 4.5, 0);
+    controls.maxPolarAngle = Math.PI * 0.49;
+
+    // Brighter Lighting so details pop clearly on mobile
+    const hemi = new THREE.HemisphereLight(0xbfe0ff, 0x5c4636, 1.15);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4dc, 2.1);
+    keyLight.position.set(28, 42, 26);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 160;
+    const d = 60;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.1);
+    rimLight.position.set(-28, 16, -24);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(0xfde68a, 0.55);
+    fillLight.position.set(0, 10, 35);
+    scene.add(fillLight);
+
+    // Subtle dark grid floor
+    const grid = new THREE.GridHelper(180, 90, 0x1e3a5f, 0x142238);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    const floorGeo = new THREE.PlaneGeometry(240, 240);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x0b1222, roughness: 0.92, metalness: 0.05 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Helper: Build Roblox-style Abhi reference character (standard human scale ~2.4 units tall)
+    function buildAbhi() {
+      const g = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.7 });
+      const jacket = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.65 });
+      const neon = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.7 });
+      const pants = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
+      const hair = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 });
+
+      const legGeo = new THREE.BoxGeometry(0.36, 0.75, 0.36);
+      const lLeg = new THREE.Mesh(legGeo, pants);
+      lLeg.position.set(-0.2, 0.375, 0);
+      const rLeg = new THREE.Mesh(legGeo, pants);
+      rLeg.position.set(0.2, 0.375, 0);
+      g.add(lLeg, rLeg);
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.88, 0.42), jacket);
+      torso.position.set(0, 1.19, 0);
+      torso.castShadow = true;
+      g.add(torso);
+
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.44), neon);
+      stripeL.position.set(-0.22, 1.19, 0);
+      const stripeR = stripeL.clone();
+      stripeR.position.x = 0.22;
+      g.add(stripeL, stripeR);
+
+      const armGeo = new THREE.BoxGeometry(0.32, 0.82, 0.32);
+      const lArm = new THREE.Mesh(armGeo, jacket);
+      lArm.position.set(-0.58, 1.16, 0);
+      const rArm = new THREE.Mesh(armGeo, jacket);
+      rArm.position.set(0.58, 1.16, 0);
+      g.add(lArm, rArm);
+
+      const cuffGeo = new THREE.BoxGeometry(0.34, 0.14, 0.34);
+      const lCuff = new THREE.Mesh(cuffGeo, neon);
+      lCuff.position.set(-0.58, 0.82, 0);
+      const rCuff = lCuff.clone();
+      rCuff.position.x = 0.58;
+      g.add(lCuff, rCuff);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.66), skin);
+      head.position.set(0, 1.98, 0);
+      head.castShadow = true;
+      g.add(head);
+
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.72), hair);
+      hairTop.position.set(0, 2.34, 0);
+      g.add(hairTop);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0b0f19 });
+      const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.04), eyeMat);
+      lEye.position.set(-0.14, 2.02, 0.33);
+      const rEye = lEye.clone();
+      rEye.position.x = 0.14;
+      g.add(lEye, rEye);
+
+      return g;
+    }
+
+    // Helper: Build Larger, Detailed Village House for Sand Creature's back
+    const houseColors = [0xe07a5f, 0xf2cc8f, 0x81b29a, 0x60a5fa, 0xc084fc, 0xfb923c, 0x34d399, 0xf472b6, 0xfacc15, 0x94a3b8];
+    const roofColors = [0x991b1b, 0x92400e, 0x1e3a8a, 0x581c87, 0x065f46, 0x7c2d12, 0x374151, 0x831843, 0x713f12, 0x0f172a];
+
+    function buildHouse(colorIdx = 0) {
+      const h = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({ color: houseColors[colorIdx % houseColors.length], roughness: 0.75 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: roofColors[colorIdx % roofColors.length], roughness: 0.82 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
+      const winMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.95 });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
+
+      // Wide wooden deck platform
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.32, 4.1), woodMat);
+      base.position.y = 0.16;
+      base.castShadow = true;
+      h.add(base);
+
+      // Corner fence posts on platform
+      const postGeo = new THREE.BoxGeometry(0.18, 0.65, 0.18);
+      for (const px of [-1.75, 1.75]) {
+        for (const pz of [-1.9, 1.9]) {
+          const post = new THREE.Mesh(postGeo, woodMat);
+          post.position.set(px, 0.6, pz);
+          h.add(post);
+        }
+      }
+
+      // Larger main walls
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.25, 3.2), wallMat);
+      walls.position.y = 1.44;
+      walls.castShadow = true;
+      h.add(walls);
+
+      // Wall corner trim beams
+      const beamGeo = new THREE.BoxGeometry(0.18, 2.28, 0.18);
+      for (const bx of [-1.52, 1.52]) {
+        for (const bz of [-1.57, 1.57]) {
+          const beam = new THREE.Mesh(beamGeo, trimMat);
+          beam.position.set(bx, 1.44, bz);
+          h.add(beam);
+        }
+      }
+
+      // Tall pitched roof
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.85, 1.85, 4), roofMat);
+      roof.position.y = 3.45;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      h.add(roof);
+
+      // Chimney
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.1, 0.45), stoneMat);
+      chimney.position.set(0.85, 3.65, -0.5);
+      h.add(chimney);
+
+      // Door with frame & step
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.25, 0.12), woodMat);
+      door.position.set(0, 0.94, 1.62);
+      h.add(door);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.38, 0.08), trimMat);
+      frame.position.set(0, 0.94, 1.6);
+      h.add(frame);
+
+      // Glowing windows with crossbars
+      const winGeo = new THREE.BoxGeometry(0.62, 0.58, 0.1);
+      const winPositions = [
+        { p: [-0.9, 1.55, 1.62], ry: 0 },
+        { p: [0.9, 1.55, 1.62], ry: 0 },
+        { p: [0, 1.55, -1.62], ry: 0 },
+        { p: [1.58, 1.55, 0], ry: Math.PI / 2 },
+        { p: [-1.58, 1.55, 0], ry: Math.PI / 2 },
+      ];
+      winPositions.forEach(({ p, ry }) => {
+        const w = new THREE.Mesh(winGeo, winMat);
+        w.position.set(p[0], p[1], p[2]);
+        w.rotation.y = ry;
+        h.add(w);
+      });
+
+      return h;
+    }
+
+    // Helper: Build Giant Sand Creature (same beloved blocky turtle shape, scaled up ~1.95x!)
+    function buildSandCreature(houseIdx = 0) {
+      const c = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc29b61, roughness: 0.9, metalness: 0.05 });
+      const shellMat = new THREE.MeshStandardMaterial({ color: 0x8d6338, roughness: 0.86 });
+      const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x6b4726, roughness: 0.94 });
+      const bellyMat = new THREE.MeshStandardMaterial({ color: 0xdcb982, roughness: 0.88 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.95 });
+      const clawMat = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.8 });
+
+      // Main sturdy torso (same exact shape)
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.4, 4.4), bellyMat);
+      body.position.y = 1.9;
+      body.castShadow = true;
+      c.add(body);
+
+      // Armored layered shell plates
+      const shell1 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 4.8), shellMat);
+      shell1.position.y = 2.65;
+      shell1.castShadow = true;
+      c.add(shell1);
+
+      const shell2 = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.55, 4.0), ridgeMat);
+      shell2.position.y = 3.25;
+      shell2.castShadow = true;
+      c.add(shell2);
+
+      // Side armor plates & spikes
+      for (const sx of [-2.2, 2.2]) {
+        for (const sz of [-1.4, 0, 1.4]) {
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.65, 0.95), ridgeMat);
+          plate.position.set(sx, 2.5, sz);
+          c.add(plate);
+        }
+      }
+
+      // Straps holding the house
+      const strapMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.9 });
+      for (const sz of [-1.2, 1.2]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(4.32, 0.16, 0.22), strapMat);
+        strap.position.set(0, 2.85, sz);
+        c.add(strap);
+      }
+
+      // Attached LARGER Village House on back
+      const house = buildHouse(houseIdx);
+      house.position.y = 3.45;
+      c.add(house);
+
+      // Neck & armored head
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 2.15, 2.5);
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 1.2), bodyMat);
+      neck.position.set(0, 0, 0.35);
+      headGroup.add(neck);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.15, 1.55), bodyMat);
+      head.position.set(0, 0.1, 1.25);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.36, 1.2), bellyMat);
+      jaw.position.set(0, -0.45, 1.25);
+      headGroup.add(jaw);
+
+      // Small desert horns
+      const hornGeo = new THREE.ConeGeometry(0.18, 0.7, 5);
+      const hL = new THREE.Mesh(hornGeo, clawMat);
+      hL.position.set(-0.68, 0.8, 1.0);
+      hL.rotation.x = -0.35;
+      const hR = hL.clone();
+      hR.position.x = 0.68;
+      headGroup.add(hL, hR);
+
+      // Glowing eyes
+      const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.12), eyeMat);
+      lEye.position.set(-0.55, 0.22, 2.02);
+      const rEye = lEye.clone();
+      rEye.position.x = 0.55;
+      headGroup.add(lEye, rEye);
+      c.add(headGroup);
+
+      // 4 heavy elephantine legs
+      const legs = [];
+      const legCoords = [
+        [-1.65, 1.5], [1.65, 1.5],
+        [-1.65, -1.5], [1.65, -1.5],
+      ];
+      for (const [lx, lz] of legCoords) {
+        const lg = new THREE.Group();
+        lg.position.set(lx, 1.5, lz);
+        const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.5, 0.95), bodyMat);
+        legMesh.position.y = -0.75;
+        legMesh.castShadow = true;
+        lg.add(legMesh);
+        for (let ci = -1; ci <= 1; ci++) {
+          const claw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.35), clawMat);
+          claw.position.set(ci * 0.28, -1.39, 0.52);
+          lg.add(claw);
+        }
+        c.add(lg);
+        legs.push(lg);
+      }
+
+      // Stubby armored tail
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.7, 5), ridgeMat);
+      tail.rotation.x = -Math.PI / 2;
+      tail.position.set(0, 1.8, -2.9);
+      c.add(tail);
+
+      // Scale entire Sand Creature + House up to truly GIANT size compared to Abhi
+      c.scale.setScalar(1.95);
+      c.userData = { legs, headGroup };
+      return c;
+    }
+
+    // Helper: Build MASSIVE Detailed Desert Worm (huge scale + double teeth rows + armor spines + glowing throat)
+    function buildGiantWorm() {
+      const w = new THREE.Group();
+      const segMatA = new THREE.MeshStandardMaterial({ color: 0x854d2b, roughness: 0.88 });
+      const segMatB = new THREE.MeshStandardMaterial({ color: 0x5c3119, roughness: 0.94 });
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b1f10, roughness: 0.9 });
+      const toothMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const mouthInMat = new THREE.MeshStandardMaterial({ color: 0x24070a, roughness: 1.0 });
+      const throatGlowMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0x450a0a, emissiveIntensity: 0.8 });
+
+      const segments = [];
+      const count = 18;
+      for (let i = 0; i < count; i++) {
+        const sg = new THREE.Group();
+        const t = i / (count - 1);
+        const radius = i === 0 ? 5.8 : (5.5 * (1 - t * 0.52));
+        const len = 3.2;
+
+        // Main ribbed cylinder segment
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius, radius * 0.94, len, 16),
+          i % 2 === 0 ? segMatA : segMatB
+        );
+        mesh.rotation.x = Math.PI / 2;
+        mesh.castShadow = true;
+        sg.add(mesh);
+
+        // Raised armor collar ring
+        const collar = new THREE.Mesh(
+          new THREE.TorusGeometry(radius * 0.99, 0.28, 6, 16),
+          armorMat
+        );
+        collar.position.z = len * 0.42;
+        sg.add(collar);
+
+        // Dorsal spines along back
+        const spineCount = i === 0 ? 3 : 2;
+        for (let si = -1; si <= 1; si += 2) {
+          const spine = new THREE.Mesh(
+            new THREE.ConeGeometry(radius * 0.08, radius * 0.32, 5),
+            toothMat
+          );
+          spine.position.set(si * radius * 0.32, radius * 0.98, 0);
+          spine.rotation.z = -si * 0.3;
+          spine.rotation.x = -0.35;
+          sg.add(spine);
+        }
+        const topRidge = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.85, 0.75, 1.15), armorMat);
+        topRidge.position.y = radius * 0.95;
+        sg.add(topRidge);
+
+        // Lateral burrow fins
+        for (const fx of [-1, 1]) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.35, 0.4, 1.1), segMatB);
+          fin.position.set(fx * radius * 0.98, -radius * 0.1, 0);
+          fin.rotation.z = fx * 0.25;
+          sg.add(fin);
+        }
+
+        if (i === 0) {
+          // Cavernous open mouth big enough to swallow an entire house
+          const cavity = new THREE.Mesh(new THREE.CylinderGeometry(4.75, 3.6, 2.2, 16), mouthInMat);
+          cavity.rotation.x = Math.PI / 2;
+          cavity.position.z = 0.85;
+          sg.add(cavity);
+
+          // Inner deep throat ring
+          const throat = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1.8, 1.2, 12), throatGlowMat);
+          throat.rotation.x = Math.PI / 2;
+          throat.position.z = -0.15;
+          sg.add(throat);
+
+          // Outer ring of giant sharp teeth
+          const outerTeeth = 16;
+          for (let ti = 0; ti < outerTeeth; ti++) {
+            const ang = (ti / outerTeeth) * Math.PI * 2;
+            const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.0, 5), toothMat);
+            tooth.position.set(Math.cos(ang) * 4.55, Math.sin(ang) * 4.55, 1.45);
+            tooth.rotation.z = ang + Math.PI / 2;
+            tooth.rotation.x = 0.28;
+            sg.add(tooth);
+          }
+
+          // Inner ring of curved fang teeth
+          const innerTeeth = 10;
+          for (let ti = 0; ti < innerTeeth; ti++) {
+            const ang = (ti / innerTeeth) * Math.PI * 2 + 0.16;
+            const fang = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.5, 5), toothMat);
+            fang.position.set(Math.cos(ang) * 3.45, Math.sin(ang) * 3.45, 0.75);
+            fang.rotation.z = ang + Math.PI / 2;
+            fang.rotation.x = 0.55;
+            sg.add(fang);
+          }
+
+          // 4 glowing angry eyes around the head rim
+          const wEyeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.2 });
+          for (const ex of [-1, 1]) {
+            const eye = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.55), wEyeMat);
+            eye.position.set(ex * 4.6, 3.3, 0.65);
+            sg.add(eye);
+          }
+        }
+
+        const zPos = 18 - i * 2.9;
+        const yPos = Math.max(radius * 0.88, 2.2);
+        sg.position.set(0, yPos, zPos);
+        w.add(sg);
+        segments.push({ sg, baseY: yPos, idx: i });
+      }
+
+      w.userData = { segments };
+      return w;
+    }
+
+    // Scene containers
+    const activeGroup = new THREE.Group();
+    scene.add(activeGroup);
+
+    const abhi = buildAbhi();
+    abhi.position.set(-7.5, 0, 8.2);
+    scene.add(abhi);
+
+    let currentMode = 'single';
+    let animOn = true;
+    let sandCreatures = [];
+    let wormObj = null;
+
+    function clearActive() {
+      while (activeGroup.children.length > 0) {
+        activeGroup.remove(activeGroup.children[0]);
+      }
+      sandCreatures = [];
+      wormObj = null;
+    }
+
+    function setCameraForMode(mode) {
+      if (mode === 'single') {
+        camera.position.set(19, 13, 23);
+        controls.target.set(0, 6.0, 0.5);
+        abhi.position.set(-7.2, 0, 8.2);
+      } else if (mode === 'worm') {
+        camera.position.set(22, 12, 36);
+        controls.target.set(0, 5.2, 4.0);
+        abhi.position.set(-7.6, 0, 21.5);
+      } else if (mode === 'fleet') {
+        camera.position.set(42, 28, 52);
+        controls.target.set(0, 5.0, 0);
+        abhi.position.set(-6.5, 0, 27.5);
+      }
+      controls.update();
+    }
+
+    function loadMode(mode) {
+      currentMode = mode;
+      clearActive();
+      document.querySelectorAll('.top-bar .btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+
+      if (mode === 'single') {
+        const c = buildSandCreature(0);
+        activeGroup.add(c);
+        sandCreatures.push({ obj: c, phase: 0 });
+        infoPill.textContent = 'Sand Creature • 2x Giant Scale • Large Detailed House • Drag to rotate';
+      } else if (mode === 'worm') {
+        wormObj = buildGiantWorm();
+        activeGroup.add(wormObj);
+        infoPill.textContent = 'Giant Sand Worm • 18 Detailed Rings • Double Teeth & Spines • House-sized Mouth';
+      } else if (mode === 'fleet') {
+        const cols = 2;
+        for (let i = 0; i < 10; i++) {
+          const row = Math.floor(i / cols);
+          const col = i % cols;
+          const c = buildSandCreature(i);
+          c.position.set((col === 0 ? -9.5 : 9.5) + (row % 2 === 0 ? -1.0 : 1.0), 0, -26 + row * 13.5);
+          activeGroup.add(c);
+          sandCreatures.push({ obj: c, phase: i * 0.65 });
+        }
+        infoPill.textContent = 'Moving Town Caravan • 10 Giant Sand Creatures Carrying 10 Large Houses';
+      }
+      setCameraForMode(mode);
+    }
+
+    document.querySelectorAll('.top-bar .btn').forEach(btn => {
+      btn.addEventListener('click', () => loadMode(btn.dataset.mode));
+    });
+
+    const toggleAbhiBtn = document.getElementById('toggle-abhi');
+    toggleAbhiBtn.addEventListener('click', () => {
+      abhi.visible = !abhi.visible;
+      toggleAbhiBtn.classList.toggle('active', abhi.visible);
+    });
+
+    const toggleAnimBtn = document.getElementById('toggle-anim');
+    toggleAnimBtn.addEventListener('click', () => {
+      animOn = !animOn;
+      toggleAnimBtn.classList.toggle('active', animOn);
+      toggleAnimBtn.textContent = `Walk / Move: ${animOn ? 'ON' : 'OFF'}`;
+    });
+
+    document.getElementById('reset-cam').addEventListener('click', () => setCameraForMode(currentMode));
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    loadMode('single');
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      if (animOn) {
+        sandCreatures.forEach(({ obj, phase }) => {
+          const { legs, headGroup } = obj.userData;
+          const s = t * 2.5 + phase;
+          legs[0].rotation.x = Math.sin(s) * 0.28;
+          legs[3].rotation.x = Math.sin(s) * 0.28;
+          legs[1].rotation.x = -Math.sin(s) * 0.28;
+          legs[2].rotation.x = -Math.sin(s) * 0.28;
+          obj.position.y = Math.abs(Math.sin(s)) * 0.18;
+          headGroup.rotation.x = Math.sin(s * 0.5) * 0.06;
+        });
+
+        if (wormObj) {
+          wormObj.userData.segments.forEach(({ sg, baseY, idx }) => {
+            sg.position.x = Math.sin(t * 2.0 - idx * 0.45) * 2.2;
+            sg.position.y = baseY + Math.cos(t * 2.0 - idx * 0.45) * 0.35;
+            sg.rotation.y = Math.cos(t * 2.0 - idx * 0.45) * 0.15;
+          });
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
